@@ -4,6 +4,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { nowIso } from './db';
+import { createAnalyticsRouter } from './routes/analytics';
+import { createBookmarksRouter } from './routes/bookmarks';
+import { createCalendarRouter } from './routes/calendar';
+import { createCollectionsRouter } from './routes/collections';
+import { createDashboardRouter } from './routes/dashboard';
+import { createDiaryRouter } from './routes/diary';
+import { createFilesRouter } from './routes/files';
+import { createFocusRouter } from './routes/focus';
+import { createGoalsRouter } from './routes/goals';
+import { createHabitsRouter } from './routes/habits';
+import { createInboxRouter } from './routes/inbox';
+import { createNotesRouter } from './routes/notes';
+import { createProjectsRouter } from './routes/projects';
+import { createSearchRouter } from './routes/search';
+import { createSettingsRouter } from './routes/settings';
+import { createSnippetsRouter } from './routes/snippets';
+import { createTasksRouter } from './routes/tasks';
 
 export interface CreateAppOptions {
   dbPath?: string;
@@ -58,10 +75,27 @@ export function createApp(
     }
   });
 
-  // -------------------------------------------------------------------------
-  // Stage 3 feature routers will be mounted below:
-  // e.g. app.use('/api/settings', createSettingsRouter(db, options))
-  // -------------------------------------------------------------------------
+  // Feature API routers
+  app.use('/api/dashboard', createDashboardRouter(db));
+  app.use('/api/projects', createProjectsRouter(db));
+  app.use('/api/tasks', createTasksRouter(db));
+  app.use('/api/diary', createDiaryRouter(db));
+  app.use('/api/notes', createNotesRouter(db));
+  app.use('/api/search', createSearchRouter(db));
+  app.use('/api/collections', createCollectionsRouter(db));
+  app.use('/api/bookmarks', createBookmarksRouter(db));
+  app.use('/api/snippets', createSnippetsRouter(db));
+  app.use('/api/files', createFilesRouter(db, uploadsDir));
+  app.use('/api/habits', createHabitsRouter(db));
+  app.use('/api/goals', createGoalsRouter(db));
+  app.use('/api/focus', createFocusRouter(db));
+  app.use('/api/calendar', createCalendarRouter(db));
+  app.use('/api/inbox', createInboxRouter(db));
+  app.use('/api/analytics', createAnalyticsRouter(db));
+  app.use(
+    '/api/settings',
+    createSettingsRouter(db, options.dbPath ?? '', uploadsDir),
+  );
 
   // Ensure unmatched /api/* endpoints always return JSON 404 rather than SPA HTML
   app.use('/api', (_req: Request, res: Response) => {
