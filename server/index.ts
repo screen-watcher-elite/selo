@@ -20,7 +20,7 @@ const app = createApp(db, { dbPath, uploadsDir, distDir });
 const port = Number(process.env.PORT || 3001);
 
 const server = app.listen(port, () => {
-  console.log(`Self-Manage API listening on http://localhost:${port}`);
+  console.log(`Selo API listening on http://localhost:${port}`);
 });
 
 function shutdown(signal: string): void {

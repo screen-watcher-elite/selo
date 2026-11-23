@@ -26,6 +26,7 @@ import {
 import type { NavView } from '../../../shared/types';
 import { useApp } from '../../context/AppContext';
 import { cn } from '../../lib/utils';
+import { BrandLogo } from '../BrandLogo';
 
 export interface SidebarProps {
   mobileOpen?: boolean;
@@ -128,18 +129,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'flex items-center gap-2.5 min-w-0 text-left group',
               collapsed && 'justify-center',
             )}
-            title="Self-Manage — Today"
+            title="Selo — Today"
           >
-            <div className="w-7 h-7 rounded-lg bg-accent text-accent-fg flex items-center justify-center shrink-0 shadow-subtle">
-              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <path d="M6 7.5h12M6 12h8.5M6 16.5h5.5" />
-                <circle cx="17.5" cy="16.5" r="1.7" fill="currentColor" stroke="none" />
-              </svg>
-            </div>
+            <BrandLogo size={28} className="shrink-0 shadow-subtle rounded-lg" />
             {!collapsed && (
               <div className="min-w-0">
                 <div className="text-sm font-semibold tracking-tight text-ink truncate leading-tight">
-                  Self-Manage
+                  Selo
                 </div>
                 <div className="text-[11px] text-muted truncate leading-tight">
                   {settings.userName || 'Workspace'}

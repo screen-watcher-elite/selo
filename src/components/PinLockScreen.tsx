@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { cn } from '../lib/utils';
+import { BrandLogo } from './BrandLogo';
 import { Button } from './ui';
 
 export const PinLockScreen: React.FC = () => {
@@ -65,8 +66,12 @@ export const PinLockScreen: React.FC = () => {
   return (
     <div className="fixed inset-0 z-[80] bg-canvas text-ink flex items-center justify-center p-6">
       <div className="w-full max-w-xs rounded-2xl bg-surface border border-hairline shadow-popover p-6 text-center space-y-5">
-        <div className="mx-auto w-11 h-11 rounded-full bg-accent-soft text-accent flex items-center justify-center">
-          <Lock className="w-5 h-5" />
+        <div className="flex flex-col items-center gap-2">
+          <BrandLogo size={42} className="mx-auto shadow-subtle rounded-xl" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted">
+            <Lock className="w-3 h-3" />
+            Selo
+          </span>
         </div>
 
         <div>

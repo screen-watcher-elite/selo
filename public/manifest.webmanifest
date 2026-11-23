@@ -1,0 +1,16 @@
+{
+  "name": "Selo",
+  "short_name": "Selo",
+  "description": "Minimalist personal productivity, vault, and diary workspace",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#191918",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

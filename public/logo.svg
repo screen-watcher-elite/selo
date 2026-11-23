@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="selo-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#252523" />
+      <stop offset="100%" stop-color="#141413" />
+    </linearGradient>
+  </defs>
+  <rect
+    x="2"
+    y="2"
+    width="60"
+    height="60"
+    rx="16"
+    fill="url(#selo-bg)"
+    stroke="#343430"
+    stroke-width="1.2"
+  />
+  <path
+    d="M 35.5 19 H 26 A 6.5 6.5 0 0 0 26 32 H 38 A 6.5 6.5 0 0 1 38 45 H 19.5"
+    stroke="#FAF9F6"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="44.2" cy="19" r="3.1" fill="#52A675" />
+</svg>

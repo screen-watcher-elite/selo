@@ -307,7 +307,7 @@ export const SettingsView: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `self-manage-backup-${todayStr()}.json`;
+      a.download = `selo-backup-${todayStr()}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -388,7 +388,7 @@ export const SettingsView: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `self-manage-markdown-${todayStr()}.md`;
+      a.download = `selo-markdown-${todayStr()}.md`;
       document.body.appendChild(a);
       a.click();
       a.remove();
