@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pomodoroMinutes: 25,
   shortBreakMinutes: 5,
   longBreakMinutes: 15,
-  dailyIntention: 'Ship meaningful work with calm, unhurried focus.',
+  dailyIntention: '',
   dailyIntentionDate: '',
   pinEnabled: false,
   diaryLocked: false,

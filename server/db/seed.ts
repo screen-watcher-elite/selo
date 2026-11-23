@@ -42,6 +42,8 @@ export function clearAllData(db: DatabaseSync): void {
   });
 }
 
+const DEMO_DAILY_INTENTION = 'Ship meaningful work with calm, unhurried focus.';
+
 function seedCoreDemoData(db: DatabaseSync): void {
   const now = nowIso();
   const today = todayIso();
@@ -54,11 +56,12 @@ function seedCoreDemoData(db: DatabaseSync): void {
     if (existingSettingsCount === 0) {
       saveSettings(db, {
         ...DEFAULT_SETTINGS,
+        dailyIntention: DEMO_DAILY_INTENTION,
         dailyIntentionDate: today,
       });
     } else {
       saveSettings(db, {
-        dailyIntention: DEFAULT_SETTINGS.dailyIntention,
+        dailyIntention: DEMO_DAILY_INTENTION,
         dailyIntentionDate: today,
       });
     }
@@ -1241,6 +1244,18 @@ Atomic notes become valuable when they are linked by concept rather than buried 
 }
 
 /**
+ * Initializes default settings when the settings table is empty, without inserting demo items.
+ */
+export function ensureDefaultSettings(db: DatabaseSync): void {
+  const settingsCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM settings').get() as { cnt: number }
+  ).cnt;
+  if (settingsCount === 0) {
+    saveSettings(db, { ...DEFAULT_SETTINGS, dailyIntentionDate: todayIso() });
+  }
+}
+
+/**
  * Seeds starter demo data only if the primary content tables are empty.
  */
 export function seedIfEmpty(db: DatabaseSync): void {
@@ -1260,13 +1275,7 @@ export function seedIfEmpty(db: DatabaseSync): void {
   if (row.total === 0) {
     seedCoreDemoData(db);
   } else {
-    // Ensure settings exist even if DB had content created manually
-    const settingsCount = (
-      db.prepare('SELECT COUNT(*) AS cnt FROM settings').get() as { cnt: number }
-    ).cnt;
-    if (settingsCount === 0) {
-      saveSettings(db, { ...DEFAULT_SETTINGS, dailyIntentionDate: todayIso() });
-    }
+    ensureDefaultSettings(db);
   }
 }
 
