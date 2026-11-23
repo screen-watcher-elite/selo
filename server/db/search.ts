@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { SearchEntityType, SearchResult } from '../../shared/types';
-import { parseJson, withTransaction } from './index';
+import { parseJson, withTransaction } from './helpers';
 
 function normalizeTagsArray(tags?: string | string[]): string[] {
   if (!tags) return [];

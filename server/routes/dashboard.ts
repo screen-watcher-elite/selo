@@ -82,64 +82,126 @@ function getWeekStartMonday(dateStr: string): string {
   return addDaysIso(dateStr, diff);
 }
 
+function allGapDaysUnscheduled(
+  prevDate: string,
+  nextDate: string,
+  frequency: HabitFrequency,
+): boolean {
+  let cursor = addDaysIso(prevDate, 1);
+  while (cursor < nextDate) {
+    if (isScheduledHabitDay(cursor, frequency)) {
+      return false;
+    }
+    cursor = addDaysIso(cursor, 1);
+  }
+  return cursor === nextDate;
+}
+
 function computeHabitStats(
   habit: HabitRow,
-  allLogs: HabitLogRow[],
+  allLogsAsc: HabitLogRow[],
   today: string,
 ): HabitWithStats {
-  const frequency = habit.frequency as HabitFrequency;
+  const frequency = (
+    habit.frequency === 'weekdays' || habit.frequency === 'weekly'
+      ? habit.frequency
+      : 'daily'
+  ) as HabitFrequency;
   const target = Math.max(1, Number(habit.target_per_day ?? 1));
-  const completedDates = new Set<string>();
+  const cutoff90 = addDaysIso(today, -89);
+
+  const recentLogs: HabitLog[] = [];
   let todayCount = 0;
 
-  for (const log of allLogs) {
+  for (const log of allLogsAsc) {
     if (log.log_date === today) {
       todayCount = Number(log.count ?? 0);
     }
-    if (Number(log.count ?? 0) >= target) {
-      completedDates.add(log.log_date);
+    if (log.log_date >= cutoff90 && log.log_date <= today) {
+      recentLogs.push({
+        id: log.id,
+        habitId: log.habit_id,
+        logDate: log.log_date,
+        count: Number(log.count ?? 0),
+        note: log.note,
+        createdAt: log.created_at,
+      });
     }
   }
 
   let currentStreak = 0;
   let longestStreak = 0;
+  let completionRate = 0;
+
+  const createdDate = habit.created_at.slice(0, 10);
+  const earliestLogDate =
+    allLogsAsc.length > 0 ? allLogsAsc[0].log_date : createdDate;
+  const habitOrigin = earliestLogDate < createdDate ? earliestLogDate : createdDate;
+  const window30Start = addDaysIso(today, -29);
+  const effectiveStart = habitOrigin > window30Start ? habitOrigin : window30Start;
 
   if (frequency === 'weekly') {
-    const completedWeeks = new Set<string>();
-    for (const d of completedDates) {
-      completedWeeks.add(getWeekStartMonday(d));
+    const weekTotals = new Map<string, number>();
+    for (const log of allLogsAsc) {
+      if (log.log_date > today) continue;
+      const ws = getWeekStartMonday(log.log_date);
+      weekTotals.set(ws, (weekTotals.get(ws) ?? 0) + Number(log.count ?? 0));
     }
 
-    let weekCursor = getWeekStartMonday(today);
-    if (!completedWeeks.has(weekCursor)) {
-      weekCursor = addDaysIso(weekCursor, -7);
-    }
-    while (completedWeeks.has(weekCursor)) {
+    const completedWeeks = Array.from(weekTotals.entries())
+      .filter(([, total]) => total >= target)
+      .map(([ws]) => ws)
+      .sort();
+    const completedWeekSet = new Set(completedWeeks);
+
+    const thisWeek = getWeekStartMonday(today);
+    let cursor = completedWeekSet.has(thisWeek)
+      ? thisWeek
+      : addDaysIso(thisWeek, -7);
+    while (completedWeekSet.has(cursor)) {
       currentStreak += 1;
-      weekCursor = addDaysIso(weekCursor, -7);
+      cursor = addDaysIso(cursor, -7);
     }
 
-    if (completedWeeks.size > 0) {
-      const sortedWeeks = Array.from(completedWeeks).sort();
-      let run = 0;
-      let prevWeek: string | null = null;
-      for (const wk of sortedWeeks) {
-        if (prevWeek && addDaysIso(prevWeek, 7) === wk) {
-          run += 1;
-        } else {
-          run = 1;
-        }
-        longestStreak = Math.max(longestStreak, run);
-        prevWeek = wk;
+    let run = 0;
+    let prevWeek: string | null = null;
+    for (const ws of completedWeeks) {
+      if (prevWeek !== null && ws === addDaysIso(prevWeek, 7)) {
+        run += 1;
+      } else {
+        run = 1;
       }
+      if (run > longestStreak) longestStreak = run;
+      prevWeek = ws;
     }
-  } else {
-    let cursor = completedDates.has(today) ? today : addDaysIso(today, -1);
-    const earliest = allLogs.length > 0 ? allLogs[allLogs.length - 1].log_date : today;
-    const stopDate = earliest < addDaysIso(today, -365) ? earliest : addDaysIso(today, -365);
 
-    while (cursor >= stopDate) {
-      if (completedDates.has(cursor)) {
+    const windowWeeks = new Set<string>();
+    let dCursor = effectiveStart;
+    while (dCursor <= today) {
+      windowWeeks.add(getWeekStartMonday(dCursor));
+      dCursor = addDaysIso(dCursor, 1);
+    }
+    const completedInWindow = Array.from(windowWeeks).filter((ws) =>
+      completedWeekSet.has(ws),
+    ).length;
+    completionRate =
+      windowWeeks.size > 0
+        ? Math.min(100, Math.round((completedInWindow / windowWeeks.size) * 100))
+        : 0;
+  } else {
+    const completedDates = allLogsAsc
+      .filter((l) => Number(l.count ?? 0) >= target && l.log_date <= today)
+      .map((l) => l.log_date)
+      .sort();
+    const completedSet = new Set(completedDates);
+
+    let cursor = completedSet.has(today) ? today : addDaysIso(today, -1);
+    const minBound =
+      completedDates.length > 0
+        ? addDaysIso(completedDates[0], -7)
+        : addDaysIso(today, -1);
+    while (cursor >= minBound) {
+      if (completedSet.has(cursor)) {
         currentStreak += 1;
         cursor = addDaysIso(cursor, -1);
       } else if (!isScheduledHabitDay(cursor, frequency)) {
@@ -149,60 +211,37 @@ function computeHabitStats(
       }
     }
 
-    if (completedDates.size > 0) {
-      const sortedDates = Array.from(completedDates).sort();
-      const firstDate = sortedDates[0];
-      let run = 0;
-      let scan = firstDate;
-      while (scan <= today) {
-        if (completedDates.has(scan)) {
-          run += 1;
-          longestStreak = Math.max(longestStreak, run);
-        } else if (isScheduledHabitDay(scan, frequency)) {
-          run = 0;
-        }
-        scan = addDaysIso(scan, 1);
+    let run = 0;
+    let prevDate: string | null = null;
+    for (const dateStr of completedDates) {
+      if (prevDate === null) {
+        run = 1;
+      } else if (allGapDaysUnscheduled(prevDate, dateStr, frequency)) {
+        run += 1;
+      } else {
+        run = 1;
       }
+      if (run > longestStreak) longestStreak = run;
+      prevDate = dateStr;
     }
-  }
 
-  // 30-day completion rate
-  let completionRate = 0;
-  if (frequency === 'weekly') {
-    const recentWeeks = new Set<string>();
-    const cutoff30 = addDaysIso(today, -29);
-    for (const d of completedDates) {
-      if (d >= cutoff30 && d <= today) {
-        recentWeeks.add(getWeekStartMonday(d));
+    let expectedDays = 0;
+    let completedDays = 0;
+    let dCursor = effectiveStart;
+    while (dCursor <= today) {
+      if (isScheduledHabitDay(dCursor, frequency)) {
+        expectedDays += 1;
       }
-    }
-    completionRate = Math.min(100, Math.round((recentWeeks.size / 4) * 100));
-  } else {
-    let scheduled = 0;
-    let completed = 0;
-    for (let i = -29; i <= 0; i++) {
-      const d = addDaysIso(today, i);
-      if (isScheduledHabitDay(d, frequency)) {
-        scheduled += 1;
-        if (completedDates.has(d)) completed += 1;
-      } else if (completedDates.has(d)) {
-        completed += 1;
+      if (completedSet.has(dCursor)) {
+        completedDays += 1;
       }
+      dCursor = addDaysIso(dCursor, 1);
     }
-    completionRate = scheduled > 0 ? Math.min(100, Math.round((completed / scheduled) * 100)) : 0;
+    completionRate =
+      expectedDays > 0
+        ? Math.min(100, Math.round((completedDays / expectedDays) * 100))
+        : 0;
   }
-
-  const cutoff90 = addDaysIso(today, -89);
-  const recentLogs: HabitLog[] = allLogs
-    .filter((l) => l.log_date >= cutoff90)
-    .map((l) => ({
-      id: l.id,
-      habitId: l.habit_id,
-      logDate: l.log_date,
-      count: Number(l.count ?? 0),
-      note: l.note,
-      createdAt: l.created_at,
-    }));
 
   return {
     id: habit.id,
@@ -301,7 +340,7 @@ export function createDashboardRouter(db: DatabaseSync): Router {
         )
         .all() as unknown as HabitRow[];
       const habitLogRows = db
-        .prepare('SELECT * FROM habit_logs ORDER BY log_date DESC')
+        .prepare('SELECT * FROM habit_logs ORDER BY log_date ASC')
         .all() as unknown as HabitLogRow[];
       const logsByHabit = new Map<string, HabitLogRow[]>();
       for (const log of habitLogRows) {

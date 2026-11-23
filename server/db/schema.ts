@@ -5,6 +5,7 @@ import type {
   DensityMode,
   ThemeMode,
 } from '../../shared/types';
+import { rebuildSearchIndex } from './search';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   userName: 'Ashutosh',
@@ -252,8 +253,8 @@ CREATE TABLE IF NOT EXISTS inbox_items (
 );
 
 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
-  entity_type,
-  entity_id,
+  entity_type UNINDEXED,
+  entity_id UNINDEXED,
   title,
   body,
   tags
@@ -288,7 +289,31 @@ CREATE INDEX IF NOT EXISTS idx_inbox_processed ON inbox_items(processed, created
 `;
 
 export function initSchema(db: DatabaseSync): void {
+  const existingFts = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_fts'")
+    .get() as { sql?: string } | undefined;
+
+  const needsFtsUpgrade = Boolean(
+    existingFts?.sql &&
+      (!/entity_type\s+UNINDEXED/i.test(existingFts.sql) ||
+        !/entity_id\s+UNINDEXED/i.test(existingFts.sql)),
+  );
+
   db.exec(SCHEMA_SQL);
+
+  if (needsFtsUpgrade) {
+    db.exec(`
+      DROP TABLE IF EXISTS search_fts;
+      CREATE VIRTUAL TABLE search_fts USING fts5(
+        entity_type UNINDEXED,
+        entity_id UNINDEXED,
+        title,
+        body,
+        tags
+      );
+    `);
+    rebuildSearchIndex(db);
+  }
 }
 
 export function getSettings(db: DatabaseSync): AppSettings {

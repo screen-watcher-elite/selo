@@ -50,20 +50,38 @@ function computeDeterministicLayout(
   });
 
   const cx = CANVAS_W / 2;
-  const cy = CANVAS_H / 2;
+  const cy = CANVAS_H * 0.46;
   const n = sorted.length;
+  const minX = 88;
+  const maxX = CANVAS_W - 88;
+  const minY = 56;
+  const maxY = CANVAS_H - 96;
+
+  const clampPosition = (x: number, y: number): { x: number; y: number } => {
+    const cxVal = Math.max(minX, Math.min(maxX, x));
+    let cyVal = Math.max(minY, Math.min(maxY, y));
+    // Keep bottom-left legend pill area clear of nodes and labels
+    if (cxVal < 360 && cyVal > CANVAS_H - 118) {
+      cyVal = CANVAS_H - 118;
+    }
+    return { x: cxVal, y: cyVal };
+  };
 
   const positions = sorted.map((node, idx) => {
     // Golden-angle spiral initialization keeps projects near center and notes balanced radially
     const angle = idx * 2.399963229728653;
     const baseRadius =
       node.type === 'project'
-        ? Math.min(120, 40 + idx * 36)
-        : Math.min(Math.min(CANVAS_W, CANVAS_H) * 0.4, 72 + Math.sqrt(idx + 1) * 58);
+        ? Math.min(115, 38 + idx * 34)
+        : Math.min(Math.min(CANVAS_W, CANVAS_H) * 0.36, 70 + Math.sqrt(idx + 1) * 54);
+    const initial = clampPosition(
+      cx + Math.cos(angle) * (n === 1 ? 0 : baseRadius),
+      cy + Math.sin(angle) * (n === 1 ? 0 : baseRadius),
+    );
     return {
       ...node,
-      x: cx + Math.cos(angle) * (n === 1 ? 0 : baseRadius),
-      y: cy + Math.sin(angle) * (n === 1 ? 0 : baseRadius),
+      x: initial.x,
+      y: initial.y,
       vx: 0,
       vy: 0,
       radius:
@@ -76,7 +94,7 @@ function computeDeterministicLayout(
   const indexMap = new Map<string, number>();
   positions.forEach((p, idx) => indexMap.set(p.id, idx));
 
-  const area = CANVAS_W * CANVAS_H;
+  const area = (maxX - minX) * (maxY - minY);
   const k = Math.sqrt(area / Math.max(1, n)) * 0.72;
   const iterations = Math.min(160, 80 + n * 4);
 
@@ -141,8 +159,9 @@ function computeDeterministicLayout(
         p.x += (p.vx / disp) * capped;
         p.y += (p.vy / disp) * capped;
       }
-      p.x = Math.max(68, Math.min(CANVAS_W - 68, p.x));
-      p.y = Math.max(54, Math.min(CANVAS_H - 54, p.y));
+      const clamped = clampPosition(p.x, p.y);
+      p.x = clamped.x;
+      p.y = clamped.y;
     }
   }
 

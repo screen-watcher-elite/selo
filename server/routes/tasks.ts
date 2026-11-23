@@ -305,6 +305,82 @@ function collectDescendantTaskIds(db: DatabaseSync, rootId: string): string[] {
   return ids;
 }
 
+function spawnNextRecurringTask(
+  db: DatabaseSync,
+  params: {
+    title: string;
+    description: string;
+    priority: TaskPriority;
+    quadrant: EisenhowerQuadrant;
+    projectId: string | null;
+    milestoneId: string | null;
+    parentTaskId: string | null;
+    dueDate: string | null;
+    scheduledStart: string | null;
+    estimatedMinutes: number | null;
+    recurrence: TaskRecurrence;
+    tags: string[];
+  },
+  now: string,
+): void {
+  if (params.recurrence === 'none') return;
+
+  const nextDue = computeNextRecurrenceDate(params.dueDate, params.recurrence);
+  const nextScheduled = shiftScheduledStart(params.scheduledStart, nextDue);
+  const spawnedId = newId();
+  const maxPosRow = params.parentTaskId
+    ? (db
+        .prepare(
+          'SELECT COALESCE(MAX(position), -1) AS max_pos FROM tasks WHERE parent_task_id = ?',
+        )
+        .get(params.parentTaskId) as { max_pos: number })
+    : (db
+        .prepare(
+          'SELECT COALESCE(MAX(position), -1) AS max_pos FROM tasks WHERE parent_task_id IS NULL',
+        )
+        .get() as { max_pos: number });
+
+  db.prepare(
+    `
+    INSERT INTO tasks (
+      id, title, description, status, priority, quadrant,
+      project_id, milestone_id, parent_task_id,
+      due_date, scheduled_start, estimated_minutes, actual_minutes,
+      recurrence, tags, position, completed_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `,
+  ).run(
+    spawnedId,
+    params.title,
+    params.description,
+    'todo',
+    params.priority,
+    params.quadrant,
+    params.projectId,
+    params.milestoneId,
+    params.parentTaskId,
+    nextDue,
+    nextScheduled,
+    params.estimatedMinutes,
+    0,
+    params.recurrence,
+    JSON.stringify(params.tags),
+    maxPosRow.max_pos + 1,
+    null,
+    now,
+    now,
+  );
+
+  syncSearchIndex(
+    db,
+    'task',
+    spawnedId,
+    params.title,
+    params.description,
+    params.tags,
+  );
+}
+
 /**
  * Express router factory for `/api/tasks`.
  */
@@ -428,9 +504,7 @@ export function createTasksRouter(db: DatabaseSync): Router {
       let updated = 0;
 
       withTransaction(db, () => {
-        const selectStmt = db.prepare(
-          'SELECT id, status, quadrant, completed_at FROM tasks WHERE id = ?',
-        );
+        const selectStmt = db.prepare('SELECT * FROM tasks WHERE id = ?');
         const updateStmt = db.prepare(`
           UPDATE tasks
           SET status = ?, quadrant = ?, position = ?, completed_at = ?, updated_at = ?
@@ -446,8 +520,8 @@ export function createTasksRouter(db: DatabaseSync): Router {
             throw new HttpError(400, 'Each reorder item must include a numeric position');
           }
 
-          const existing = selectStmt.get(rawItem.id) as
-            | { id: string; status: string; quadrant: string; completed_at: string | null }
+          const existing = selectStmt.get(rawItem.id) as unknown as
+            | TaskRow
             | undefined;
           if (!existing) continue;
 
@@ -460,8 +534,10 @@ export function createTasksRouter(db: DatabaseSync): Router {
               ? assertEnum(rawItem.quadrant, TASK_QUADRANTS, 'quadrant')
               : (existing.quadrant as EisenhowerQuadrant);
 
+          const transitionedToDone =
+            existing.status !== 'done' && nextStatus === 'done';
           let completedAt = existing.completed_at;
-          if (nextStatus === 'done' && existing.status !== 'done') {
+          if (transitionedToDone) {
             completedAt = now;
           } else if (nextStatus !== 'done' && existing.status === 'done') {
             completedAt = null;
@@ -475,6 +551,29 @@ export function createTasksRouter(db: DatabaseSync): Router {
             now,
             existing.id,
           );
+
+          const recurrence = existing.recurrence as TaskRecurrence;
+          if (transitionedToDone && recurrence !== 'none') {
+            spawnNextRecurringTask(
+              db,
+              {
+                title: existing.title,
+                description: existing.description,
+                priority: existing.priority as TaskPriority,
+                quadrant: nextQuadrant,
+                projectId: existing.project_id,
+                milestoneId: existing.milestone_id,
+                parentTaskId: existing.parent_task_id,
+                dueDate: existing.due_date,
+                scheduledStart: existing.scheduled_start,
+                estimatedMinutes: existing.estimated_minutes,
+                recurrence,
+                tags: parseJson<string[]>(existing.tags, []),
+              },
+              now,
+            );
+          }
+
           updated += 1;
         }
       });
@@ -768,53 +867,24 @@ export function createTasksRouter(db: DatabaseSync): Router {
         syncSearchIndex(db, 'task', existing.id, title, description, tags);
 
         if (transitionedToDone && nextRecurrence !== 'none') {
-          const nextDue = computeNextRecurrenceDate(dueDate, nextRecurrence);
-          const nextScheduled = shiftScheduledStart(scheduledStart, nextDue);
-          const spawnedId = newId();
-          const maxPosRow = parentTaskId
-            ? (db
-                .prepare(
-                  'SELECT COALESCE(MAX(position), -1) AS max_pos FROM tasks WHERE parent_task_id = ?',
-                )
-                .get(parentTaskId) as { max_pos: number })
-            : (db
-                .prepare(
-                  'SELECT COALESCE(MAX(position), -1) AS max_pos FROM tasks WHERE parent_task_id IS NULL',
-                )
-                .get() as { max_pos: number });
-
-          db.prepare(
-            `
-            INSERT INTO tasks (
-              id, title, description, status, priority, quadrant,
-              project_id, milestone_id, parent_task_id,
-              due_date, scheduled_start, estimated_minutes, actual_minutes,
-              recurrence, tags, position, completed_at, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `,
-          ).run(
-            spawnedId,
-            title,
-            description,
-            'todo',
-            priority,
-            quadrant,
-            projectId,
-            milestoneId,
-            parentTaskId,
-            nextDue,
-            nextScheduled,
-            estimatedMinutes,
-            0,
-            nextRecurrence,
-            JSON.stringify(tags),
-            maxPosRow.max_pos + 1,
-            null,
-            now,
+          spawnNextRecurringTask(
+            db,
+            {
+              title,
+              description,
+              priority,
+              quadrant,
+              projectId,
+              milestoneId,
+              parentTaskId,
+              dueDate,
+              scheduledStart,
+              estimatedMinutes,
+              recurrence: nextRecurrence,
+              tags,
+            },
             now,
           );
-
-          syncSearchIndex(db, 'task', spawnedId, title, description, tags);
         }
       });
 

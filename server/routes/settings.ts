@@ -509,9 +509,20 @@ export function createSettingsRouter(
       patch.sidebarCollapsed = body.sidebarCollapsed;
     }
     if (typeof body.pinEnabled === 'boolean') {
-      if (!body.pinEnabled || getStoredPinHash(db) !== null) {
-        patch.pinEnabled = body.pinEnabled;
+      const hasPinHash = getStoredPinHash(db) !== null;
+      if (!body.pinEnabled && hasPinHash) {
+        throw new HttpError(
+          403,
+          'Cannot disable PIN lock via settings; use POST /api/settings/pin',
+        );
       }
+      if (body.pinEnabled && !hasPinHash) {
+        throw new HttpError(
+          403,
+          'Cannot enable PIN lock without setting a PIN via POST /api/settings/pin',
+        );
+      }
+      patch.pinEnabled = body.pinEnabled;
     }
 
     saveSettings(db, patch);
@@ -536,10 +547,11 @@ export function createSettingsRouter(
         throw new HttpError(400, 'PIN must be between 4 and 16 characters');
       }
 
-      if (existingHash && body.currentPin !== undefined) {
-        const currentPin = String(body.currentPin);
-        if (!verifyPinHash(currentPin, existingHash)) {
-          throw new HttpError(401, 'Current PIN is incorrect');
+      if (existingHash) {
+        const currentPin =
+          typeof body.currentPin === 'string' ? body.currentPin.trim() : '';
+        if (!currentPin || !verifyPinHash(currentPin, existingHash)) {
+          throw new HttpError(401, 'Current PIN is required and must match');
         }
       }
 

@@ -799,6 +799,45 @@ describe('Stage 2 Vault, Productivity, Analytics & Settings Routes', () => {
         .expect(200);
       expect(badVerify.body).toEqual({ valid: false, ok: false });
 
+      // Cannot overwrite existing PIN without matching currentPin
+      await request(app)
+        .post('/api/settings/pin')
+        .send({ action: 'set', pin: '9999' })
+        .expect(401);
+      await request(app)
+        .post('/api/settings/pin')
+        .send({ action: 'set', pin: '9999', currentPin: '0000' })
+        .expect(401);
+
+      // Changing PIN succeeds when matching currentPin is provided
+      await request(app)
+        .post('/api/settings/pin')
+        .send({ action: 'set', pin: '1357', currentPin: '2468' })
+        .expect(200);
+      const updatedVerify = await request(app)
+        .post('/api/settings/verify-pin')
+        .send({ pin: '1357' })
+        .expect(200);
+      expect(updatedVerify.body).toEqual({ valid: true, ok: true });
+
+      // Cannot disable pinEnabled via PUT/PATCH /api/settings while PIN hash exists
+      await request(app)
+        .put('/api/settings')
+        .send({ pinEnabled: false })
+        .expect(403);
+      await request(app)
+        .patch('/api/settings')
+        .send({ pinEnabled: false })
+        .expect(403);
+
+      // diaryLocked toggle via /api/settings still works while PIN is active
+      const diaryLockRes = await request(app)
+        .patch('/api/settings')
+        .send({ diaryLocked: true })
+        .expect(200);
+      expect(diaryLockRes.body.diaryLocked).toBe(true);
+      expect(diaryLockRes.body.pinEnabled).toBe(true);
+
       // Disable PIN rejects wrong PIN, succeeds with right PIN
       await request(app)
         .post('/api/settings/pin')
@@ -807,7 +846,7 @@ describe('Stage 2 Vault, Productivity, Analytics & Settings Routes', () => {
 
       const disableRes = await request(app)
         .post('/api/settings/pin')
-        .send({ action: 'disable', pin: '2468' })
+        .send({ action: 'disable', pin: '1357' })
         .expect(200);
       expect(disableRes.body.pinEnabled).toBe(false);
     });

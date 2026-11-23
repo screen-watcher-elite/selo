@@ -138,6 +138,60 @@ describe('Core Backend Routes', () => {
         true,
       );
     });
+
+    it('aggregates weekly habit counts per Monday-week, bounds new habit 30d rate, and ignores future logs', async () => {
+      const today = todayIso();
+      const now = nowIso();
+      const [y, m, d] = today.split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1);
+      const day = dt.getDay();
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      const thisMonday = addDaysIso(today, diffToMonday);
+      const prevMonday = addDaysIso(thisMonday, -7);
+
+      const weeklyId = newId();
+      db.prepare(
+        `INSERT INTO habits (id, title, frequency, target_per_day, unit, position, created_at, updated_at)
+         VALUES (?, 'Weekly Gym Sum', 'weekly', 3, 'sessions', 99, ?, ?)`,
+      ).run(weeklyId, now, now);
+
+      // 3 sessions spread across Mon/Wed/Fri of previous Monday-week (1 + 1 + 1 = 3)
+      db.prepare(
+        `INSERT INTO habit_logs (id, habit_id, log_date, count, note, created_at) VALUES (?, ?, ?, 1, '', ?)`,
+      ).run(newId(), weeklyId, prevMonday, now);
+      db.prepare(
+        `INSERT INTO habit_logs (id, habit_id, log_date, count, note, created_at) VALUES (?, ?, ?, 1, '', ?)`,
+      ).run(newId(), weeklyId, addDaysIso(prevMonday, 2), now);
+      db.prepare(
+        `INSERT INTO habit_logs (id, habit_id, log_date, count, note, created_at) VALUES (?, ?, ?, 1, '', ?)`,
+      ).run(newId(), weeklyId, addDaysIso(prevMonday, 4), now);
+      // Future log must be excluded from streak/logs
+      db.prepare(
+        `INSERT INTO habit_logs (id, habit_id, log_date, count, note, created_at) VALUES (?, ?, ?, 5, '', ?)`,
+      ).run(newId(), weeklyId, addDaysIso(today, 14), now);
+
+      // Newly created daily habit completed today -> bounded 30d completionRate = 100%
+      const brandNewId = newId();
+      db.prepare(
+        `INSERT INTO habits (id, title, frequency, target_per_day, unit, position, created_at, updated_at)
+         VALUES (?, 'Brand New Daily', 'daily', 1, 'times', 100, ?, ?)`,
+      ).run(brandNewId, now, now);
+      db.prepare(
+        `INSERT INTO habit_logs (id, habit_id, log_date, count, note, created_at) VALUES (?, ?, ?, 1, '', ?)`,
+      ).run(newId(), brandNewId, today, now);
+
+      const data = (await request(app).get('/api/dashboard').expect(200))
+        .body as DashboardData;
+      const weeklyHabit = data.todayHabits.find((h) => h.id === weeklyId);
+      expect(weeklyHabit?.currentStreak).toBe(1);
+      expect(weeklyHabit?.longestStreak).toBe(1);
+      expect(weeklyHabit?.completionRate).toBe(50);
+      expect(weeklyHabit?.logs.every((l) => l.logDate <= today)).toBe(true);
+
+      const newDaily = data.todayHabits.find((h) => h.id === brandNewId);
+      expect(newDaily?.currentStreak).toBe(1);
+      expect(newDaily?.completionRate).toBe(100);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -399,6 +453,33 @@ describe('Core Backend Routes', () => {
       expect(reopened.status).toBe('review');
       expect(reopened.completedAt).toBeNull();
       expect(reopened.position).toBe(2);
+
+      // Reordering a recurring task to 'done' spawns the next occurrence
+      const recReorder = (
+        await request(app)
+          .post('/api/tasks')
+          .send({
+            title: 'Kanban Recurring Standup',
+            status: 'in_progress',
+            dueDate: '2026-04-01',
+            recurrence: 'daily',
+          })
+          .expect(201)
+      ).body as Task;
+
+      await request(app)
+        .post('/api/tasks/reorder')
+        .send({ items: [{ id: recReorder.id, status: 'done', position: 0 }] })
+        .expect(200);
+
+      const spawnedList = (
+        await request(app)
+          .get('/api/tasks?status=todo&search=Kanban%20Recurring%20Standup')
+          .expect(200)
+      ).body as Task[];
+      expect(spawnedList.length).toBe(1);
+      expect(spawnedList[0].dueDate).toBe('2026-04-02');
+      expect(spawnedList[0].completedAt).toBeNull();
     });
 
     it('spawns next occurrence in transaction for daily, weekly, and monthly recurring tasks', async () => {

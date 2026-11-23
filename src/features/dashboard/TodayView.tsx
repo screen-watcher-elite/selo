@@ -105,6 +105,20 @@ function formatTodayHeader(dateStr: string): string {
   });
 }
 
+function stripMarkdownPreview(markdown: string): string {
+  return markdown
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/^---+\s*$/gm, '')
+    .replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`>~]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export const TodayView: React.FC = () => {
   const {
     settings,
@@ -997,7 +1011,8 @@ export const TodayView: React.FC = () => {
                     </h4>
                   )}
                   <p className="font-editorial text-sm text-muted line-clamp-3 leading-relaxed">
-                    {data.todayDiary.content || 'Empty entry started for today.'}
+                    {stripMarkdownPreview(data.todayDiary.content || '') ||
+                      'Empty entry started for today.'}
                   </p>
                   <div className="flex items-center gap-3 text-[11px] text-muted tabular-nums pt-1">
                     <span>{data.todayDiary.wordCount} words</span>
